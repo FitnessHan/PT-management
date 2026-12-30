@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#181817" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>PT WORKOUT LOG · Mobile</title>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <style>
+    :root {
+      --bg: #ece8e1;
+      --surface: #faf9f6;
+      --paper: #fdfcfa;
+      --ink: #181817;
+      --muted: #5c5852;
+      --beige: #c8b89d;
+      --beige-soft: #efe9de;
+      --border: #dfd8cb;
+      --danger: #9e2a2b;
+      --ok: #2b593f;
+      --tap: 46px;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: rgba(200, 184, 157, 0.25); }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      padding-bottom: calc(82px + env(safe-area-inset-bottom));
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--ink);
+      color: var(--paper);
+      padding: 12px 16px;
+      border-bottom: 2px solid var(--beige);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .brand { font-size: 15px; letter-spacing: 0.14em; font-weight: 700; }
+    .brand-sub { font-size: 10px; color: var(--beige); letter-spacing: 0.12em; }
+
+    .mode-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      padding: 10px 14px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 56px;
+      z-index: 30;
+    }
+    .tab-btn {
+      min-height: var(--tap);
+      border: 1px solid var(--ink);
+      background: var(--paper);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 700;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .tab-btn.active { background: var(--ink); color: var(--paper); }
+
+    .container { max-width: 1080px; margin: 0 auto; padding: 14px; }
+
+    .banner {
+      display: none;
+      padding: 12px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      margin-bottom: 12px;
+      border-left: 4px solid var(--ink);
+      background: #fff;
+    }
+    .banner.show { display: block; }
+    .banner.err { border-left-color: var(--danger); color: var(--danger); background: #fff6f6; }
+    .banner.warn { border-left-color: #b57c1c; color: #6b4708; background: #fffaf0; }
+    .banner.ok { border-left-color: var(--ok); color: var(--ok); background: #f3f9f5; }
+
+    details.card-sec {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 12px;
+      overflow: hidden;
+    }
+    details.card-sec > summary {
+      list-style: none;
+      min-height: 52px;
+      padding: 12px 14px;
+      background: var(--beige-soft);
+      font-weight: 700;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+    }
+    details.card-sec > summary::-webkit-details-marker { display: none; }
+    .sec-body { padding: 12px; }
+
+    .row-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .row-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    @media (max-width: 640px) {
+      .row-grid, .row-grid-3 { grid-template-columns: 1fr; }
+    }
+
+    .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
+    label { font-size: 12px; font-weight: 700; color: var(--muted); }
+    input, textarea {
+      min-height: var(--tap);
+      width: 100%;
+      border: 1px solid #cfc7b8;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 15px;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: inherit;
+    }
+    textarea { min-height: 88px; }
+
+    .ex-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      background: var(--surface);
+      margin-bottom: 10px;
+    }
+    .ex-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-weight: 700; font-size: 13px; }
+
+    .btn {
+      min-height: var(--tap);
+      border: 1px solid var(--ink);
+      background: var(--paper);
+      color: var(--ink);
+      border-radius: 8px;
+      padding: 0 12px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn.primary { background: var(--ink); color: var(--paper); }
+    .btn.accent { background: var(--beige); border-color: #b4a284; }
+    .btn.danger { border-color: #d3b5b5; color: var(--danger); background: #fff8f8; min-height: 38px; font-size: 12px; }
+    .btn.sm { min-height: 40px; font-size: 12px; padding: 0 10px; }
+
+    .media-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+    @media (max-width: 640px) { .media-grid { grid-template-columns: 1fr; } }
+    .media-box { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+    .media-label { font-size: 12px; font-weight: 700; margin-bottom: 6px; }
+    .media-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .thumb-img { width: 100%; height: 120px; object-fit: cover; border-radius: 6px; margin-top: 8px; border: 1px solid var(--border); }
+    .thumb-vid { width: 100%; max-height: 150px; border-radius: 6px; margin-top: 8px; background: #000; }
+
+    .progress-wrap { width: 100%; height: 8px; background: var(--beige-soft); border-radius: 999px; overflow: hidden; margin-top: 6px; }
+    .progress-bar { height: 100%; width: 0%; background: var(--ink); transition: width 0.2s; }
+    .media-meta { font-size: 11.5px; color: var(--muted); margin-top: 5px; display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+
+    .add-full { width: 100%; margin-top: 4px; }
+
+    /* 리포트 영역 */
+    .report-card {
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      max-width: 794px;
+      margin: 0 auto;
+    }
+    .report-head { border-bottom: 2px solid var(--ink); padding-bottom: 12px; margin-bottom: 14px; }
+    .report-title { font-family: Georgia, serif; font-size: 22px; letter-spacing: 0.14em; margin: 0; }
+    .report-sub { font-size: 11px; letter-spacing: 0.2em; color: #877558; }
+    .meta-strip { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; background: var(--beige-soft); padding: 10px; border-left: 3px solid var(--ink); margin-top: 10px; font-size: 12.5px; }
+    .sec-h { font-family: Georgia, serif; font-size: 13px; letter-spacing: 0.14em; border-bottom: 1px solid var(--beige); padding-bottom: 4px; margin: 16px 0 10px; }
+
+    .rep-item {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      background: #fff;
+      margin-bottom: 10px;
+    }
+    .rep-thumb { width: 72px; height: 72px; flex: 0 0 72px; border-radius: 8px; overflow: hidden; background: var(--beige-soft); display: flex; align-items: center; justify-content: center; }
+    .rep-thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .rep-info { flex: 1; min-width: 0; }
+    .rep-name { font-weight: 700; font-size: 14px; }
+    .rep-spec { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    /* 한 손 하단 액션바 */
+    .dock {
+      position: fixed;
+      left: 0; right: 0; bottom: 0;
+      z-index: 45;
+      background: var(--ink);
+      color: var(--paper);
+      padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      border-top: 2px solid var(--beige);
+    }
+    .dock button {
+      min-height: var(--tap);
+      border-radius: 8px;
+      border: 1px solid var(--beige);
+      background: #252422;
+      color: var(--paper);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .dock button.main { background: var(--beige); color: var(--ink); }
+
+    body.member-mode .topbar,
+    body.member-mode .mode-tabs,
+    body.member-mode .dock,
+    body.member-mode .share-panel,
+    body.member-mode #view-edit { display: none !important; }
+    body.member-mode #view-report { display: block !important; }
+
+    .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.85); display: none; align-items: center; justify-content: center; padding: 14px; z-index: 100; }
+    .modal.open { display: flex; }
+    .modal-box { width: 100%; max-width: 720px; background: var(--paper); border-radius: 12px; padding: 14px; }
+    .modal-box video { width: 100%; max-height: 75vh; background: #000; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <div class="brand">PT WORKOUT LOG</div>
+      <div class="brand-sub">PERSONAL TRAINING RECORD SYSTEM</div>
+    </div>
+    <button type="button" class="btn sm accent" id="btnInstallPwa" style="display:none;">홈 화면 추가</button>
+  </header>
+
+  <nav class="mode-tabs" aria-label="화면 전환">
+    <button type="button" class="tab-btn active" data-tab="edit">입력</button>
+    <button type="button" class="tab-btn" data-tab="report">리포트</button>
+    <button type="button" class="tab-btn" data-tab="share">공유·저장</button>
+  </nav>
+
+  <main class="container">
+    <div id="banner" class="banner"></div>
+
+    <!-- 1. 모바일 우선 입력 화면 -->
+    <section id="view-edit">
+      <details class="card-sec" open>
+        <summary><span>회원 정보 (임시 저장 자동 적용)</span><span id="draftStamp">대기 중</span></summary>
+        <div class="sec-body">
+          <div class="row-grid">
+            <div class="field"><label for="memberName">회원 이름 *</label><input id="memberName" type="text" placeholder="예: 홍길동" /></div>
+            <div class="field"><label for="sessionDate">수업 날짜 *</label><input id="sessionDate" type="date" /></div>
+            <div class="field"><label for="sessionCount">PT 회차 *</label><input id="sessionCount" type="text" inputmode="numeric" placeholder="예: 12" /></div>
+            <div class="field"><label for="trainerName">담당 트레이너 *</label><input id="trainerName" type="text" placeholder="예: 김민수" /></div>
+          </div>
+        </div>
+      </details>
+
+      <details class="card-sec" open>
+        <summary><span>01. CARDIO TRAINING (최대 2개)</span><span id="cnt-cardio">0</span></summary>
+        <div class="sec-body">
+          <div id="list-cardio"></div>
+          <button type="button" class="btn add-full" data-add="cardio">+ 유산소 운동 추가</button>
+        </div>
+      </details>
+
+      <details class="card-sec" open>
+        <summary><span>02. STRENGTH TRAINING</span><span id="cnt-strength">0</span></summary>
+        <div class="sec-body">
+          <div id="list-strength"></div>
+          <button type="button" class="btn add-full" data-add="strength">+ 근력 운동 추가</button>
+        </div>
+      </details>
+
+      <details class="card-sec">
+        <summary><span>03. STRETCHING</span><span id="cnt-stretching">0</span></summary>
+        <div class="sec-body">
+          <div id="list-stretching"></div>
+          <button type="button" class="btn add-full" data-add="stretching">+ 스트레칭 추가</button>
+        </div>
+      </details>
+
+      <details class="card-sec">
+        <summary><span>04. SUPPLEMENTARY EXERCISES</span><span id="cnt-supplementary">0</span></summary>
+        <div class="sec-body">
+          <div id="list-supplementary"></div>
+          <button type="button" class="btn add-full" data-add="supplementary">+ 보강 운동 추가</button>
+        </div>
+      </details>
+
+      <details class="card-sec" open>
+        <summary><span>TRAINER'S NOTE</span><span>메모</span></summary>
+        <div class="sec-body">
+          <div class="field">
+            <label for="trainerComment">수행 능력·컨디션·특이사항</label>
+            <textarea id="trainerComment" placeholder="수업 후 코멘트를 입력하세요."></textarea>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- 2. 회원용/미리보기 세로 스크롤 리포트 -->
+    <section id="view-report" style="display:none;">
+      <article class="report-card" id="reportSheet">
+        <header class="report-head">
+          <h1 class="report-title">PT WORKOUT LOG</h1>
+          <div class="report-sub">PERSONAL TRAINING RECORD</div>
+          <div class="meta-strip">
+            <div><strong>Member:</strong> <span id="outMember">-</span></div>
+            <div><strong>Date:</strong> <span id="outDate">-</span></div>
+            <div><strong>Session:</strong> <span id="outSession">-</span></div>
+            <div><strong>Trainer:</strong> <span id="outTrainer">-</span></div>
+          </div>
+        </header>
+
+        <h2 class="sec-h">01. CARDIO TRAINING</h2>
+        <div id="rep-cardio"></div>
+
+        <h2 class="sec-h">02. STRENGTH TRAINING</h2>
+        <div id="rep-strength"></div>
+
+        <h2 class="sec-h">03. STRETCHING</h2>
+        <div id="rep-stretching"></div>
+
+        <h2 class="sec-h">04. SUPPLEMENTARY EXERCISES</h2>
+        <div id="rep-supplementary"></div>
+
+        <h2 class="sec-h">TRAINER'S NOTE</h2>
+        <div id="outNote" style="white-space:pre-wrap;font-size:13.5px;background:#fff;border:1px solid var(--border);border-radius:8px;padding:12px;">-</div>
+      </article>
+    </section>
+
+    <!-- 3. 공유 및 PNG 저장 -->
+    <section id="view-share" class="share-panel" style="display:none;">
+      <div class="report-card">
+        <h2 style="margin:0 0 8px;font-size:16px;">카카오톡 리포트 링크 &amp; 정적 PNG 저장</h2>
+        <p style="margin:0 0 12px;font-size:13px;color:var(--muted);">
+          회원 기기에서 MP4를 재생하려면 클라우드 저장소 연결이 필요합니다. 미연결 상태에서는 링크 생성이 차단됩니다.
+        </p>
+        <div class="row-grid" style="margin-bottom:10px;">
+          <button type="button" class="btn accent" id="btnGenLink">공유 링크 생성</button>
+          <button type="button" class="btn" id="btnCopyLink">링크 복사</button>
+        </div>
+        <div class="field">
+          <label for="shareUrl">공유 URL</label>
+          <input id="shareUrl" type="text" readonly placeholder="클라우드 연결 후 생성됩니다." />
+        </div>
+        <button type="button" class="btn primary add-full" id="btnSavePng">정적 PNG 저장 (2480 × 3508 px)</button>
+        <button type="button" class="btn danger add-full" id="btnClearDraft" style="margin-top:10px;">임시 저장 및 입력 초기화</button>
+      </div>
+    </section>
+  </main>
+
+  <div class="dock" aria-label="빠른 실행 바">
+    <button type="button" id="dockAdd">+ 운동</button>
+    <button type="button" id="dockDraft">임시저장</button>
+    <button type="button" id="dockPreview">미리보기</button>
+    <button type="button" class="main" id="dockShare">공유</button>
+  </div>
+
+  <div class="modal" id="videoModal" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+        <strong id="modalTitle">운동 영상</strong>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="btn sm" id="btnFullscreen">전체화면</button>
+          <button type="button" class="btn sm danger" id="btnCloseModal">닫기</button>
+        </div>
+      </div>
+      <video id="modalVideo" controls playsinline preload="metadata"></video>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const DRAFT_KEY = "pt_workout_log_draft_v1";
+      const MAX_CARDIO = 2;
+
+      // 실제 외부 회원 공유용 클라우드 설정 (미연결 시 링크 생성 차단)
+      const CLOUD_CONFIG = {
+        enabled: false,
+        uploadEndpoint: "",
+        reportEndpoint: "",
+        maxImageMB: 10,
+        maxVideoMB: 150
+      };
+
+      const makeItem = (cat) => ({
+        name: "", minutes: "", intensity: "", weight: "", reps: "", sets: "", note: "",
+        photoDataUrl: "", photoName: "",
+        videoLocalUrl: "", videoCloudUrl: "", videoName: "",
+        uploadProgress: 0, uploadState: "idle", uploadError: "",
+        cat
+      });
+
+      let state = {
+        meta: { member: "", date: todayISO(), session: "", trainer: "", comment: "" },
+        cardio: [makeItem("cardio")],
+        strength: [makeItem("strength")],
+        stretching: [makeItem("stretching")],
+        supplementary: [makeItem("supplementary")]
+      };
+
+      function todayISO() {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+      }
+
+      function esc(s) {
+        return String(s || "").replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+      }
+
+      function numOnly(v, dec) {
+        return dec ? v.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1") : v.replace(/[^0-9]/g, "");
+      }
+
+      function showBanner(type, msg) {
+        const b = document.getElementById("banner");
+        b.className = "banner show " + type;
+        b.textContent = msg;
+      }
+
+      function saveDraft(silent) {
+        try {
+          const serializable = {
+            meta: state.meta,
+            cardio: state.cardio.map(stripBlob),
+            strength: state.strength.map(stripBlob),
+            stretching: state.stretching.map(stripBlob),
+            supplementary: state.supplementary.map(stripBlob)
+          };
+          localStorage.setItem(DRAFT_KEY, JSON.stringify(serializable));
+          document.getElementById("draftStamp").textContent = "저장됨 " + new Date().toLocaleTimeString().slice(0,5);
+          if (!silent) showBanner("ok", "입력 내용이 임시 저장되었습니다.");
+        } catch (e) {
+          if (!silent) showBanner("warn", "사진 용량이 커서 일부 임시 저장이 제한될 수 있습니다.");
+        }
+      }
+
+      function stripBlob(it) {
+        const { videoLocalUrl, ...rest } = it;
+        return rest;
+      }
+
+      function loadDraft() {
+        try {
+          const raw = localStorage.getItem(DRAFT_KEY);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          state.meta = { ...state.meta, ...(parsed.meta || {}) };
+          ["cardio","strength","stretching","supplementary"].forEach(cat => {
+            if (Array.isArray(parsed[cat]) && parsed[cat].length) {
+              state[cat] = parsed[cat].map(x => ({ ...makeItem(cat), ...x, videoLocalUrl: "" }));
+            }
+          });
+          document.getElementById("draftStamp").textContent = "복원됨";
+        } catch (_) {}
+      }
+
+      function syncMetaInputs() {
+        document.getElementById("memberName").value = state.meta.member;
+        document.getElementById("sessionDate").value = state.meta.date || todayISO();
+        document.getElementById("sessionCount").value = state.meta.session;
+        document.getElementById("trainerName").value = state.meta.trainer;
+        document.getElementById("trainerComment").value = state.meta.comment;
+      }
+
+      function renderInputs() {
+        ["cardio","strength","stretching","supplementary"].forEach(cat => {
+          document.getElementById("cnt-" + cat).textContent = state[cat].length;
+          const wrap = document.getElementById("list-" + cat);
+          wrap.innerHTML = "";
+          state[cat].forEach((it, idx) => {
+            const div = document.createElement("div");
+            div.className = "ex-item";
+            const metricFields =
+              cat === "cardio"
+                ? `<div class="row-grid-3">
+                    <div class="field"><label>시간(분)</label><input inputmode="numeric" data-cat="${cat}" data-idx="${idx}" data-f="minutes" value="${esc(it.minutes)}" /></div>
+                    <div class="field"><label>강도</label><input data-cat="${cat}" data-idx="${idx}" data-f="intensity" value="${esc(it.intensity)}" /></div>
+                    <div class="field"><label>비고</label><input data-cat="${cat}" data-idx="${idx}" data-f="note" value="${esc(it.note)}" /></div>
+                   </div>`
+                : cat === "strength"
+                ? `<div class="row-grid-3">
+                    <div class="field"><label>중량(kg)</label><input inputmode="decimal" placeholder="맨몸 생략" data-cat="${cat}" data-idx="${idx}" data-f="weight" value="${esc(it.weight)}" /></div>
+                    <div class="field"><label>횟수</label><input inputmode="numeric" data-cat="${cat}" data-idx="${idx}" data-f="reps" value="${esc(it.reps)}" /></div>
+                    <div class="field"><label>세트</label><input inputmode="numeric" data-cat="${cat}" data-idx="${idx}" data-f="sets" value="${esc(it.sets)}" /></div>
+                   </div>
+                   <div class="field"><label>비고</label><input data-cat="${cat}" data-idx="${idx}" data-f="note" value="${esc(it.note)}" /></div>`
+                : cat === "stretching"
+                ? `<div class="row-grid-3">
+                    <div class="field"><label>시간(선택)</label><input inputmode="numeric" data-cat="${cat}" data-idx="${idx}" data-f="minutes" value="${esc(it.minutes)}" /></div>
+                    <div class="field"><label>횟수(선택)</label><input inputmode="numeric" data-cat="${cat}" data-idx="${idx}" data-f="reps" value="${esc(it.reps)}" /></div>
+                    <div class="field"><label>세트(선택)</label><input inputmode="numeric" data-cat="${cat}" data-idx="${idx}" data-f="sets" value="${esc(it.sets)}" /></div>
+                   </div>
+                   <div class="field"><label>비고</label><input data-cat="${cat}" data-idx="${idx}" data-f="note" value="${esc(it.note)}" /></div>`
+                : `<div class="row-grid">
+                    <div class="field"><label>중량(선택)</label><input inputmode="decimal" data-cat="${cat}" data-idx="${idx}" data-f="weight" value="${esc(it.weight)}" /></div>
+                    <div class="field"><label>시간(선택)</label><input inputmode="numeric" data-cat="${cat}" data-idx="${idx}" data-f="minutes" value="${esc(it.minutes)}" /></div>
+                    <div class="field"><label>횟수(선택)</label><input inputmode="numeric" data-cat="${cat}" data-idx="${idx}" data-f="reps" value="${esc(it.reps)}" /></div>
+                    <div class="field"><label>세트(선택)</label><input inputmode="numeric" data-cat="${cat}" data-idx="${idx}" data-f="sets" value="${esc(it.sets)}" /></div>
+                   </div>
+                   <div class="field"><label>비고</label><input data-cat="${cat}" data-idx="${idx}" data-f="note" value="${esc(it.note)}" /></div>`;
+
+            const vidSrc = it.videoCloudUrl || it.videoLocalUrl;
+            const statusLabel =
+              it.uploadState === "uploading" ? `업로드 중 ${it.uploadProgress}%` :
+              it.uploadState === "done" ? "업로드 완료" :
+              it.uploadState === "error" ? `실패: ${esc(it.uploadError)}` :
+              it.videoName ? "로컬만 선택됨" : "미첨부";
+
+            div.innerHTML = `
+              <div class="ex-head">
+                <span>#${idx + 1}</span>
+                <button type="button" class="btn danger" data-del="${cat}:${idx}">삭제</button>
+              </div>
+              <div class="field"><label>운동명</label><input data-cat="${cat}" data-idx="${idx}" data-f="name" value="${esc(it.name)}" placeholder="예: Squat" /></div>
+              ${metricFields}
+              <div class="media-grid">
+                <div class="media-box">
+                  <div class="media-label">사진</div>
+                  <input type="file" accept="image/*" capture="environment" class="cam-photo" data-cat="${cat}" data-idx="${idx}" hidden />
+                  <input type="file" accept="image/*" class="gal-photo" data-cat="${cat}" data-idx="${idx}" hidden />
+                  <div class="media-btns">
+                    <button type="button" class="btn sm accent" data-pick="cam-photo:${cat}:${idx}">카메라 촬영</button>
+                    <button type="button" class="btn sm" data-pick="gal-photo:${cat}:${idx}">갤러리 선택</button>
+                  </div>
+                  ${it.photoDataUrl ? `<img class="thumb-img" src="${it.photoDataUrl}" alt="사진" /><button type="button" class="btn danger" style="width:100%;margin-top:6px;" data-del-photo="${cat}:${idx}">사진 삭제</button>` : ""}
+                </div>
+                <div class="media-box">
+                  <div class="media-label">동영상 (MP4)</div>
+                  <input type="file" accept="video/mp4,video/*" capture="environment" class="cam-vid" data-cat="${cat}" data-idx="${idx}" hidden />
+                  <input type="file" accept="video/mp4,video/*" class="gal-vid" data-cat="${cat}" data-idx="${idx}" hidden />
+                  <div class="media-btns">
+                    <button type="button" class="btn sm accent" data-pick="cam-vid:${cat}:${idx}">영상 촬영</button>
+                    <button type="button" class="btn sm" data-pick="gal-vid:${cat}:${idx}">갤러리 선택</button>
+                  </div>
+                  ${vidSrc ? `<video class="thumb-vid" src="${vidSrc}" controls playsinline preload="metadata"></video>` : ""}
+                  <div class="progress-wrap"><div class="progress-bar" style="width:${it.uploadProgress || 0}%"></div></div>
+                  <div class="media-meta">
+                    <span>${statusLabel}</span>
+                    ${it.uploadState === "error" ? `<button type="button" class="btn sm" data-retry="${cat}:${idx}">재시도</button>` : ""}
+                    ${it.videoName ? `<button type="button" class="btn danger" data-del-vid="${cat}:${idx}">삭제</button>` : ""}
+                  </div>
+                </div>
+              </div>
+            `;
+            wrap.appendChild(div);
+          });
+        });
+        document.querySelector('[data-add="cardio"]').disabled = state.cardio.length >= MAX_CARDIO;
+      }
+
+      function isActive(it) {
+        return !!(it.name.trim() || it.minutes.trim() || it.intensity.trim() || it.weight.trim() ||
+          it.reps.trim() || it.sets.trim() || it.note.trim() || it.photoDataUrl || it.videoLocalUrl || it.videoCloudUrl);
+      }
+
+      function renderReport() {
+        document.getElementById("outMember").textContent = state.meta.member || "-";
+        document.getElementById("outDate").textContent = state.meta.date || "-";
+        document.getElementById("outSession").textContent = state.meta.session ? state.meta.session + "회차" : "-";
+        document.getElementById("outTrainer").textContent = state.meta.trainer || "-";
+        document.getElementById("outNote").textContent = state.meta.comment || "-";
+
+        ["cardio","strength","stretching","supplementary"].forEach(cat => {
+          const box = document.getElementById("rep-" + cat);
+          const list = state[cat].filter(isActive);
+          if (!list.length) {
+            box.innerHTML = `<div style="font-size:12px;color:var(--muted);font-style:italic;">기록 없음</div>`;
+            return;
+          }
+          box.innerHTML = list.map(it => {
+            const w = parseFloat(it.weight);
+            const specs = [
+              it.weight.trim() && !Number.isNaN(w) && w > 0 ? `${esc(it.weight)} kg` : "",
+              it.minutes.trim() ? `${esc(it.minutes)} min` : "",
+              it.intensity.trim() ? esc(it.intensity) : "",
+              it.reps.trim() ? `${esc(it.reps)} Reps` : "",
+              it.sets.trim() ? `${esc(it.sets)} Sets` : "",
+              it.note.trim() ? esc(it.note) : ""
+            ].filter(Boolean).join(" · ");
+            const vUrl = it.videoCloudUrl || it.videoLocalUrl;
+            return `
+              <div class="rep-item">
+                <div class="rep-thumb">${it.photoDataUrl ? `<img src="${it.photoDataUrl}" alt="${esc(it.name)}" />` : `<span style="font-size:11px;color:var(--muted);">NO IMG</span>`}</div>
+                <div class="rep-info">
+                  <div class="rep-name">${esc(it.name || "Exercise")}</div>
+                  <div class="rep-spec">${specs || "-"}</div>
+                </div>
+                ${vUrl ? `<button type="button" class="btn sm primary" data-play="${esc(vUrl)}" data-title="${esc(it.name || "영상")}">▶ 재생</button>` : ""}
+              </div>
+            `;
+          }).join("");
+        });
+      }
+
+      function uploadVideoWithProgress(it, file) {
+        it.uploadState = "uploading";
+        it.uploadProgress = 15;
+        renderInputs();
+        if (!CLOUD_CONFIG.enabled || !CLOUD_CONFIG.uploadEndpoint) {
+          it.uploadState = "error";
+          it.uploadProgress = 0;
+          it.uploadError = "클라우드 미연결";
+          renderInputs();
+          return;
+        }
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", CLOUD_CONFIG.uploadEndpoint);
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable) {
+            it.uploadProgress = Math.round((ev.loaded / ev.total) * 100);
+            renderInputs();
+          }
+        };
+        xhr.onload = () => {
+          try {
+            const res = JSON.parse(xhr.responseText || "{}");
+            if (xhr.status >= 200 && xhr.status < 300 && res.url) {
+              it.videoCloudUrl = res.url;
+              it.uploadProgress = 100;
+              it.uploadState = "done";
+              it.uploadError = "";
+            } else {
+              throw new Error(res.message || "업로드 응답 오류");
+            }
+          } catch (e) {
+            it.uploadState = "error";
+            it.uploadError = e.message;
+          }
+          renderInputs(); renderReport();
+        };
+        xhr.onerror = () => {
+          it.uploadState = "error";
+          it.uploadError = "네트워크 오류";
+          renderInputs();
+        };
+        const fd = new FormData();
+        fd.append("file", file);
+        xhr.send(fd);
+      }
+
+      function switchTab(tab) {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+        document.getElementById("view-edit").style.display = tab === "edit" ? "block" : "none";
+        document.getElementById("view-report").style.display = tab === "report" ? "block" : "none";
+        document.getElementById("view-share").style.display = tab === "share" ? "block" : "none";
+        if (tab === "report") renderReport();
+      }
+
+      // 파일 보관용 맵 (재시도 지원)
+      const pendingFiles = new Map();
+
+      function bind() {
+        document.querySelectorAll(".tab-btn").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+
+        const syncMeta = () => {
+          state.meta.member = document.getElementById("memberName").value.trim();
+          state.meta.date = document.getElementById("sessionDate").value;
+          state.meta.session = numOnly(document.getElementById("sessionCount").value, false);
+          document.getElementById("sessionCount").value = state.meta.session;
+          state.meta.trainer = document.getElementById("trainerName").value.trim();
+          state.meta.comment = document.getElementById("trainerComment").value;
+          saveDraft(true);
+        };
+        ["memberName","sessionDate","sessionCount","trainerName","trainerComment"].forEach(id =>
+          document.getElementById(id).addEventListener("input", syncMeta)
+        );
+
+        document.querySelectorAll("[data-add]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const cat = btn.dataset.add;
+            if (cat === "cardio" && state.cardio.length >= MAX_CARDIO) return;
+            state[cat].push(makeItem(cat));
+            renderInputs(); saveDraft(true);
+          });
+        });
+
+        const editEl = document.getElementById("view-edit");
+        editEl.addEventListener("input", e => {
+          const { cat, idx, f } = e.target.dataset;
+          if (!cat) return;
+          let v = e.target.value;
+          if (f === "minutes" || f === "reps" || f === "sets") { v = numOnly(v, false); e.target.value = v; }
+          if (f === "weight") { v = numOnly(v, true); e.target.value = v; }
+          state[cat][Number(idx)][f] = v;
+          saveDraft(true);
+        });
+
+        editEl.addEventListener("click", e => {
+          const del = e.target.dataset.del;
+          if (del) { const [c, i] = del.split(":"); state[c].splice(Number(i), 1); renderInputs(); saveDraft(true); return; }
+          const pick = e.target.dataset.pick;
+          if (pick) {
+            const [cls, c, i] = pick.split(":");
+            editEl.querySelector(`input.${cls}[data-cat="${c}"][data-idx="${i}"]`).click();
+          }
+          if (e.target.dataset.delPhoto) {
+            const [c, i] = e.target.dataset.delPhoto.split(":");
+            state[c][Number(i)].photoDataUrl = ""; state[c][Number(i)].photoName = "";
+            renderInputs(); saveDraft(true);
+          }
+          if (e.target.dataset.delVid) {
+            const [c, i] = e.target.dataset.delVid.split(":");
+            const it = state[c][Number(i)];
+            if (it.videoLocalUrl) URL.revokeObjectURL(it.videoLocalUrl);
+            it.videoLocalUrl = ""; it.videoCloudUrl = ""; it.videoName = ""; it.uploadState = "idle"; it.uploadProgress = 0;
+            renderInputs(); saveDraft(true);
+          }
+          if (e.target.dataset.retry) {
+            const [c, i] = e.target.dataset.retry.split(":");
+            const f = pendingFiles.get(`${c}:${i}`);
+            if (f) uploadVideoWithProgress(state[c][Number(i)], f);
+          }
+        });
+
+        editEl.addEventListener("change", e => {
+          const file = e.target.files && e.target.files[0];
+          const { cat, idx } = e.target.dataset;
+          if (!file || !cat) return;
+          const it = state[cat][Number(idx)];
+          if (e.target.classList.contains("cam-photo") || e.target.classList.contains("gal-photo")) {
+            if (file.size > CLOUD_CONFIG.maxImageMB * 1024 * 1024) { showBanner("err", "이미지 용량 초과"); return; }
+            const r = new FileReader();
+            r.onload = () => { it.photoDataUrl = r.result; it.photoName = file.name; renderInputs(); saveDraft(true); };
+            r.readAsDataURL(file);
+          } else {
+            if (file.size > CLOUD_CONFIG.maxVideoMB * 1024 * 1024) { showBanner("err", "동영상 용량 초과"); return; }
+            if (it.videoLocalUrl) URL.revokeObjectURL(it.videoLocalUrl);
+            it.videoLocalUrl = URL.createObjectURL(file);
+            it.videoCloudUrl = "";
+            it.videoName = file.name;
+            pendingFiles.set(`${cat}:${idx}`, file);
+            uploadVideoWithProgress(it, file);
+          }
+        });
+
+        document.getElementById("view-report").addEventListener("click", e => {
+          const btn = e.target.closest("[data-play]");
+          if (!btn) return;
+          document.getElementById("modalTitle").textContent = btn.dataset.title;
+          const v = document.getElementById("modalVideo");
+          v.src = btn.dataset.play;
+          document.getElementById("videoModal").classList.add("open");
+          v.play().catch(() => {});
+        });
+
+        document.getElementById("btnFullscreen").addEventListener("click", () => {
+          const v = document.getElementById("modalVideo");
+          (v.requestFullscreen || v.webkitEnterFullscreen)?.call(v);
+        });
+        document.getElementById("btnCloseModal").addEventListener("click", () => {
+          const v = document.getElementById("modalVideo");
+          v.pause(); v.removeAttribute("src"); v.load();
+          document.getElementById("videoModal").classList.remove("open");
+        });
+
+        document.getElementById("btnGenLink").addEventListener("click", () => {
+          const all = [...state.cardio, ...state.strength, ...state.stretching, ...state.supplementary];
+          if (all.some(x => x.uploadState === "uploading")) { showBanner("warn", "동영상 업로드 완료 후 생성해 주세요."); return; }
+          if (!CLOUD_CONFIG.enabled || !CLOUD_CONFIG.reportEndpoint) {
+            showBanner("warn", "클라우드 연결 정보가 없어 공유 링크를 생성할 수 없습니다. CLOUD_CONFIG를 설정해 주세요.");
+            return;
+          }
+        });
+        document.getElementById("btnCopyLink").addEventListener("click", () => {
+          const u = document.getElementById("shareUrl").value;
+          if (u) { navigator.clipboard?.writeText(u); showBanner("ok", "링크 복사 완료"); }
+        });
+
+        document.getElementById("btnSavePng").addEventListener("click", async () => {
+          switchTab("report");
+          const sheet = document.getElementById("reportSheet");
+          const scale = Math.max(2480 / sheet.offsetWidth, 3508 / sheet.offsetHeight);
+          const canvas = await html2canvas(sheet, { scale, useCORS: true, backgroundColor: "#fdfcfa" });
+          const out = document.createElement("canvas");
+          out.width = 2480; out.height = 3508;
+          const ctx = out.getContext("2d");
+          ctx.fillStyle = "#fdfcfa"; ctx.fillRect(0,0,2480,3508);
+          ctx.drawImage(canvas, 0, 0, 2480, 3508);
+          const a = document.createElement("a");
+          a.download = `PT_Workout_Log_${state.meta.member || "Member"}_${state.meta.date || todayISO()}.png`;
+          a.href = out.toDataURL("image/png");
+          a.click();
+          showBanner("ok", "PNG 저장 완료");
+        });
+
+        document.getElementById("btnClearDraft").addEventListener("click", () => {
+          if (!confirm("임시 저장과 입력 내용을 초기화할까요?")) return;
+          localStorage.removeItem(DRAFT_KEY);
+          state = {
+            meta: { member: "", date: todayISO(), session: "", trainer: "", comment: "" },
+            cardio: [makeItem("cardio")], strength: [makeItem("strength")],
+            stretching: [makeItem("stretching")], supplementary: [makeItem("supplementary")]
+          };
+          syncMetaInputs(); renderInputs(); renderReport();
+          showBanner("ok", "초기화되었습니다.");
+        });
+
+        document.getElementById("dockAdd").addEventListener("click", () => { switchTab("edit"); state.strength.push(makeItem("strength")); renderInputs(); });
+        document.getElementById("dockDraft").addEventListener("click", () => saveDraft(false));
+        document.getElementById("dockPreview").addEventListener("click", () => switchTab("report"));
+        document.getElementById("dockShare").addEventListener("click", () => switchTab("share"));
+      }
+
+      // PWA 매니페스트 동적 연결 (HTTPS 환경)
+      if (location.protocol === "https:") {
+        const manifest = {
+          name: "PT WORKOUT LOG", short_name: "PT Log", start_url: "./",
+          display: "standalone", background_color: "#fdfcfa", theme_color: "#181817"
+        };
+        const mUrl = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: "application/manifest+json" }));
+        const link = document.createElement("link"); link.rel = "manifest"; link.href = mUrl;
+        document.head.appendChild(link);
+      }
+
+      let deferredPrompt = null;
+      window.addEventListener("beforeinstallprompt", e => {
+        e.preventDefault(); deferredPrompt = e;
+        const b = document.getElementById("btnInstallPwa"); b.style.display = "inline-flex";
+        b.onclick = async () => { deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; b.style.display = "none"; };
+      });
+
+      if (new URLSearchParams(location.search).get("view") === "member") {
+        document.body.classList.add("member-mode");
+      }
+
+      loadDraft();
+      syncMetaInputs();
+      bind();
+      renderInputs();
+      renderReport();
+    })();
+  </script>
+</body>
+</html>
