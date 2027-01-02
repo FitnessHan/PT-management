@@ -92,6 +92,14 @@
     .auth-card h2 { margin:0 0 8px; font-size:15px; }
     .auth-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
     .auth-status { font-size:12px; color:var(--muted); margin:8px 0; }
+
+    .db-panel { background:#fff; border:1px solid var(--border); border-radius:10px; padding:14px; margin-bottom:12px; }
+    .db-panel h3 { margin:0 0 8px; font-size:15px; }
+    .db-help { margin:0 0 10px; color:var(--muted); font-size:12px; line-height:1.5; }
+    .db-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .db-select { min-height:var(--tap); width:100%; border:1px solid #cfc7b8; border-radius:8px; padding:10px 12px; font-size:14px; background:var(--paper); color:var(--ink); }
+    @media (max-width:640px) { .db-actions { grid-template-columns:1fr; } }
+
     @media (max-width:640px) { .auth-row { grid-template-columns:1fr; } }
 
     details.card-sec {
@@ -370,6 +378,25 @@
 
     <!-- 3. 공유 및 PNG 저장 -->
     <section id="view-share" class="share-panel" style="display:none;">
+      <div class="db-panel">
+        <h3>Supabase 기록 관리</h3>
+        <p class="db-help">로그인한 트레이너 계정에 회원 정보와 PT 수업 기록을 저장합니다. 현재 단계에서는 운동 내용과 코멘트를 저장하며, 사진·동영상 클라우드 업로드는 다음 단계에서 연결합니다.</p>
+        <div class="db-actions">
+          <button type="button" class="btn primary" id="btnSaveCloud">현재 PT 기록 클라우드 저장</button>
+          <button type="button" class="btn" id="btnNewRecord">새 PT 기록 작성</button>
+        </div>
+        <div class="field" style="margin-top:12px;">
+          <label for="savedSessions">저장된 PT 기록 (최근 100개)</label>
+          <select id="savedSessions" class="db-select">
+            <option value="">저장된 기록을 불러오는 중...</option>
+          </select>
+        </div>
+        <div class="db-actions">
+          <button type="button" class="btn" id="btnRefreshSessions">기록 목록 새로고침</button>
+          <button type="button" class="btn accent" id="btnLoadSession">선택한 기록 불러오기</button>
+        </div>
+        <div id="dbStatus" class="auth-status">로그인 후 기록을 저장하거나 불러올 수 있습니다.</div>
+      </div>
       <div class="report-card">
         <h2 style="margin:0 0 8px;font-size:16px;">카카오톡 리포트 링크 &amp; 정적 PNG 저장</h2>
         <p style="margin:0 0 12px;font-size:13px;color:var(--muted);">
@@ -418,12 +445,17 @@
       const SUPABASE_URL = "https://zlzvnuwjbubtrdjdaqxv.supabase.co";
       const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_zv-7G1Z336skPDsAaxzmRg_ojQrXcMB";
       const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+      let currentSessionId = null;
+      let currentClientId = null;
+      let currentUser = null;
+
 
       const authStatus = document.getElementById("authStatus");
       const loginButton = document.getElementById("btnLogin");
       const logoutButton = document.getElementById("btnLogout");
       function showAuthState(session) {
         const user = session && session.user;
+        currentUser = user || null;
         if (user) {
           authStatus.textContent = `로그인됨: ${user.email}`;
           loginButton.disabled = true;
@@ -460,8 +492,12 @@
       supabaseClient.auth.getSession().then(({ data, error }) => {
         if (error) { authStatus.textContent = "Supabase 연결 오류"; showBanner("err", error.message); return; }
         showAuthState(data.session);
+        if (data.session && data.session.user) refreshSavedSessions();
       });
-      supabaseClient.auth.onAuthStateChange((_event, session) => showAuthState(session));
+      supabaseClient.auth.onAuthStateChange((_event, session) => {
+        showAuthState(session);
+        if (session && session.user) setTimeout(() => refreshSavedSessions(), 0);
+      });
 
       // 실제 외부 회원 공유용 클라우드 설정 (미연결 시 링크 생성 차단)
       const CLOUD_CONFIG = {
@@ -728,6 +764,202 @@
         xhr.send(fd);
       }
 
+
+      function setDbStatus(message, isError) {
+        const el = document.getElementById("dbStatus");
+        if (el) {
+          el.textContent = message;
+          el.style.color = isError ? "var(--danger)" : "var(--muted)";
+        }
+      }
+
+      function databaseWorkoutData() {
+        const clean = (items) => items.map(it => ({
+          name: it.name || "", minutes: it.minutes || "", intensity: it.intensity || "",
+          weight: it.weight || "", reps: it.reps || "", sets: it.sets || "", note: it.note || ""
+        }));
+        return {
+          cardio: clean(state.cardio),
+          strength: clean(state.strength),
+          stretching: clean(state.stretching),
+          supplementary: clean(state.supplementary)
+        };
+      }
+
+      async function getOrCreateClient(name) {
+        const { data: existing, error: findError } = await supabaseClient
+          .from("clients").select("id").eq("owner_id", currentUser.id).eq("name", name)
+          .order("created_at", { ascending: true }).limit(1);
+        if (findError) throw findError;
+        if (existing && existing.length) return existing[0].id;
+
+        const { data, error } = await supabaseClient.from("clients")
+          .insert({ owner_id: currentUser.id, name }).select("id").single();
+        if (error) throw error;
+        return data.id;
+      }
+
+      function startNewRecord() {
+        if (!confirm("새 PT 기록을 작성할까요? 현재 입력 내용은 임시저장에 남지만, 저장하지 않은 변경사항은 클라우드에 저장되지 않습니다.")) return;
+        currentSessionId = null;
+        currentClientId = null;
+        state = {
+          meta: { member: "", date: todayISO(), session: "", trainer: "", comment: "" },
+          cardio: [makeItem("cardio")], strength: [makeItem("strength")],
+          stretching: [makeItem("stretching")], supplementary: [makeItem("supplementary")]
+        };
+        syncMetaInputs();
+        renderInputs();
+        renderReport();
+        saveDraft(true);
+        switchTab("edit");
+        setDbStatus("새 기록 작성 중입니다. 입력 후 클라우드 저장을 눌러 주세요.");
+      }
+
+      async function saveCloudRecord() {
+        if (!currentUser) {
+          showBanner("warn", "먼저 트레이너 계정으로 로그인해 주세요.");
+          return;
+        }
+        state.meta.member = document.getElementById("memberName").value.trim();
+        state.meta.date = document.getElementById("sessionDate").value;
+        state.meta.session = numOnly(document.getElementById("sessionCount").value, false);
+        state.meta.trainer = document.getElementById("trainerName").value.trim();
+        state.meta.comment = document.getElementById("trainerComment").value;
+
+        if (!state.meta.member || !state.meta.date || !state.meta.session || !state.meta.trainer) {
+          showBanner("warn", "회원 이름, 수업 날짜, PT 회차, 담당 트레이너를 모두 입력해 주세요.");
+          return;
+        }
+
+        const button = document.getElementById("btnSaveCloud");
+        button.disabled = true;
+        button.textContent = "저장 중...";
+        setDbStatus("Supabase에 기록을 저장하고 있습니다...");
+        try {
+          const clientId = await getOrCreateClient(state.meta.member);
+          const payload = {
+            owner_id: currentUser.id,
+            client_id: clientId,
+            session_date: state.meta.date,
+            session_number: Number(state.meta.session),
+            trainer_name: state.meta.trainer,
+            workout_data: databaseWorkoutData(),
+            trainer_comment: state.meta.comment,
+            updated_at: new Date().toISOString()
+          };
+
+          let result;
+          if (currentSessionId) {
+            result = await supabaseClient.from("pt_sessions").update(payload)
+              .eq("id", currentSessionId).eq("owner_id", currentUser.id).select("id").single();
+          } else {
+            result = await supabaseClient.from("pt_sessions").insert(payload).select("id").single();
+          }
+          if (result.error) throw result.error;
+          currentSessionId = result.data.id;
+          currentClientId = clientId;
+          saveDraft(true);
+          setDbStatus("저장 완료 · " + state.meta.member + " · " + state.meta.date + " · " + state.meta.session + "회차");
+          showBanner("ok", "PT 기록을 Supabase에 저장했습니다.");
+          await refreshSavedSessions();
+        } catch (error) {
+          console.error("Cloud save error:", error);
+          setDbStatus("저장 실패: " + (error.message || "알 수 없는 오류"), true);
+          showBanner("err", "DB 저장 실패: " + (error.message || "오류 내용을 확인해 주세요."));
+        } finally {
+          button.disabled = false;
+          button.textContent = "현재 PT 기록 클라우드 저장";
+        }
+      }
+
+      async function refreshSavedSessions() {
+        if (!currentUser) {
+          setDbStatus("로그인 후 기록을 불러올 수 있습니다.", true);
+          return;
+        }
+        const select = document.getElementById("savedSessions");
+        select.innerHTML = '<option value="">기록 목록 불러오는 중...</option>';
+        try {
+          const [sessionsResult, clientsResult] = await Promise.all([
+            supabaseClient.from("pt_sessions")
+              .select("id, client_id, session_date, session_number, trainer_name, updated_at")
+              .eq("owner_id", currentUser.id).order("session_date", { ascending: false }).limit(100),
+            supabaseClient.from("clients").select("id, name").eq("owner_id", currentUser.id)
+          ]);
+          if (sessionsResult.error) throw sessionsResult.error;
+          if (clientsResult.error) throw clientsResult.error;
+          const names = new Map((clientsResult.data || []).map(c => [c.id, c.name]));
+          select.innerHTML = '<option value="">불러올 기록을 선택하세요</option>';
+          (sessionsResult.data || []).forEach(row => {
+            const opt = document.createElement("option");
+            opt.value = row.id;
+            const member = names.get(row.client_id) || "회원";
+            opt.textContent = `${member} · ${row.session_date} · ${row.session_number || "-"}회차`;
+            select.appendChild(opt);
+          });
+          if (!sessionsResult.data || !sessionsResult.data.length) {
+            select.innerHTML = '<option value="">저장된 기록이 없습니다</option>';
+          }
+          setDbStatus(`저장된 기록 ${sessionsResult.data?.length || 0}개를 확인했습니다.`);
+        } catch (error) {
+          console.error("Load list error:", error);
+          select.innerHTML = '<option value="">기록 목록을 불러오지 못했습니다</option>';
+          setDbStatus("기록 목록 조회 실패: " + (error.message || "오류"), true);
+        }
+      }
+
+      async function loadSelectedSession() {
+        if (!currentUser) {
+          showBanner("warn", "먼저 로그인해 주세요.");
+          return;
+        }
+        const id = document.getElementById("savedSessions").value;
+        if (!id) {
+          showBanner("warn", "불러올 기록을 선택해 주세요.");
+          return;
+        }
+        const button = document.getElementById("btnLoadSession");
+        button.disabled = true;
+        try {
+          const { data: row, error } = await supabaseClient.from("pt_sessions")
+            .select("id, client_id, session_date, session_number, trainer_name, workout_data, trainer_comment")
+            .eq("id", id).eq("owner_id", currentUser.id).single();
+          if (error) throw error;
+          const { data: client, error: clientError } = await supabaseClient.from("clients")
+            .select("name").eq("id", row.client_id).eq("owner_id", currentUser.id).single();
+          if (clientError) throw clientError;
+
+          const saved = row.workout_data || {};
+          state = {
+            meta: {
+              member: client.name || "", date: row.session_date || todayISO(),
+              session: row.session_number == null ? "" : String(row.session_number),
+              trainer: row.trainer_name || "", comment: row.trainer_comment || ""
+            },
+            cardio: Array.isArray(saved.cardio) && saved.cardio.length ? saved.cardio.map(x => ({...makeItem("cardio"), ...x})) : [makeItem("cardio")],
+            strength: Array.isArray(saved.strength) && saved.strength.length ? saved.strength.map(x => ({...makeItem("strength"), ...x})) : [makeItem("strength")],
+            stretching: Array.isArray(saved.stretching) && saved.stretching.length ? saved.stretching.map(x => ({...makeItem("stretching"), ...x})) : [makeItem("stretching")],
+            supplementary: Array.isArray(saved.supplementary) && saved.supplementary.length ? saved.supplementary.map(x => ({...makeItem("supplementary"), ...x})) : [makeItem("supplementary")]
+          };
+          currentSessionId = row.id;
+          currentClientId = row.client_id;
+          syncMetaInputs();
+          renderInputs();
+          renderReport();
+          saveDraft(true);
+          switchTab("edit");
+          setDbStatus("기록을 불러왔습니다. 수정 후 클라우드 저장을 누르면 기존 기록이 업데이트됩니다.");
+          showBanner("ok", `${client.name} 회원의 ${row.session_number || ""}회차 기록을 불러왔습니다.`);
+        } catch (error) {
+          console.error("Load record error:", error);
+          setDbStatus("기록 불러오기 실패: " + (error.message || "오류"), true);
+          showBanner("err", "기록 불러오기 실패: " + (error.message || "오류"));
+        } finally {
+          button.disabled = false;
+        }
+      }
+
       function switchTab(tab) {
         document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
         document.getElementById("view-edit").style.display = tab === "edit" ? "block" : "none";
@@ -740,6 +972,10 @@
       const pendingFiles = new Map();
 
       function bind() {
+        document.getElementById("btnSaveCloud").addEventListener("click", saveCloudRecord);
+        document.getElementById("btnNewRecord").addEventListener("click", startNewRecord);
+        document.getElementById("btnRefreshSessions").addEventListener("click", refreshSavedSessions);
+        document.getElementById("btnLoadSession").addEventListener("click", loadSelectedSession);
         document.querySelectorAll(".tab-btn").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.tab)));
 
         const syncMeta = () => {
@@ -876,6 +1112,8 @@
         document.getElementById("btnClearDraft").addEventListener("click", () => {
           if (!confirm("임시 저장과 입력 내용을 초기화할까요?")) return;
           localStorage.removeItem(DRAFT_KEY);
+          currentSessionId = null;
+          currentClientId = null;
           state = {
             meta: { member: "", date: todayISO(), session: "", trainer: "", comment: "" },
             cardio: [makeItem("cardio")], strength: [makeItem("strength")],
