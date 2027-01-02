@@ -8,6 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>PT WORKOUT LOG · Mobile</title>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
       --bg: #ece8e1;
@@ -87,6 +88,11 @@
     .banner.err { border-left-color: var(--danger); color: var(--danger); background: #fff6f6; }
     .banner.warn { border-left-color: #b57c1c; color: #6b4708; background: #fffaf0; }
     .banner.ok { border-left-color: var(--ok); color: var(--ok); background: #f3f9f5; }
+    .auth-card { background:#fff; border:1px solid var(--border); border-radius:10px; padding:14px; margin-bottom:12px; }
+    .auth-card h2 { margin:0 0 8px; font-size:15px; }
+    .auth-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .auth-status { font-size:12px; color:var(--muted); margin:8px 0; }
+    @media (max-width:640px) { .auth-row { grid-template-columns:1fr; } }
 
     details.card-sec {
       background: #fff;
@@ -261,6 +267,19 @@
   <main class="container">
     <div id="banner" class="banner"></div>
 
+    <section class="auth-card" aria-label="트레이너 로그인">
+      <h2>트레이너 계정 로그인</h2>
+      <div id="authStatus" class="auth-status">Supabase 연결 확인 중...</div>
+      <div class="auth-row">
+        <div class="field"><label for="authEmail">이메일</label><input id="authEmail" type="email" autocomplete="username" placeholder="가입한 이메일" /></div>
+        <div class="field"><label for="authPassword">비밀번호</label><input id="authPassword" type="password" autocomplete="current-password" placeholder="비밀번호" /></div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn primary" id="btnLogin">로그인</button>
+        <button type="button" class="btn" id="btnLogout" disabled>로그아웃</button>
+      </div>
+    </section>
+
     <!-- 1. 모바일 우선 입력 화면 -->
     <section id="view-edit">
       <details class="card-sec" open>
@@ -394,6 +413,55 @@
     (function () {
       const DRAFT_KEY = "pt_workout_log_draft_v1";
       const MAX_CARDIO = 2;
+
+      // Supabase 프로젝트 연결 정보 (Publishable key는 브라우저 공개용)
+      const SUPABASE_URL = "https://zlzvnuwjbubtrdjdaqxv.supabase.co";
+      const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_zv-7G1Z336skPDsAaxzmRg_ojQrXcMB";
+      const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+
+      const authStatus = document.getElementById("authStatus");
+      const loginButton = document.getElementById("btnLogin");
+      const logoutButton = document.getElementById("btnLogout");
+      function showAuthState(session) {
+        const user = session && session.user;
+        if (user) {
+          authStatus.textContent = `로그인됨: ${user.email}`;
+          loginButton.disabled = true;
+          logoutButton.disabled = false;
+          document.getElementById("authEmail").value = user.email || "";
+        } else {
+          authStatus.textContent = "로그아웃 상태입니다. 트레이너 계정으로 로그인해 주세요.";
+          loginButton.disabled = false;
+          logoutButton.disabled = true;
+        }
+      }
+      loginButton.addEventListener("click", async () => {
+        const email = document.getElementById("authEmail").value.trim();
+        const password = document.getElementById("authPassword").value;
+        if (!email || !password) { showBanner("warn", "이메일과 비밀번호를 입력해 주세요."); return; }
+        loginButton.disabled = true;
+        authStatus.textContent = "로그인 확인 중...";
+        const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+        if (error) {
+          authStatus.textContent = "로그인 실패";
+          showBanner("err", "로그인 실패: " + error.message);
+          loginButton.disabled = false;
+          return;
+        }
+        showAuthState(data.session);
+        showBanner("ok", "Supabase 로그인에 성공했습니다.");
+      });
+      logoutButton.addEventListener("click", async () => {
+        const { error } = await supabaseClient.auth.signOut();
+        if (error) { showBanner("err", "로그아웃 실패: " + error.message); return; }
+        showAuthState(null);
+        showBanner("ok", "로그아웃했습니다.");
+      });
+      supabaseClient.auth.getSession().then(({ data, error }) => {
+        if (error) { authStatus.textContent = "Supabase 연결 오류"; showBanner("err", error.message); return; }
+        showAuthState(data.session);
+      });
+      supabaseClient.auth.onAuthStateChange((_event, session) => showAuthState(session));
 
       // 실제 외부 회원 공유용 클라우드 설정 (미연결 시 링크 생성 차단)
       const CLOUD_CONFIG = {
