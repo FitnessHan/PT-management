@@ -510,8 +510,8 @@
 
       const makeItem = (cat) => ({
         name: "", minutes: "", intensity: "", weight: "", reps: "", sets: "", note: "",
-        photoDataUrl: "", photoName: "",
-        videoLocalUrl: "", videoCloudUrl: "", videoName: "",
+        photoDataUrl: "", photoCloudUrl: "", photoStoragePath: "", photoName: "",
+        videoLocalUrl: "", videoCloudUrl: "", videoStoragePath: "", videoName: "",
         uploadProgress: 0, uploadState: "idle", uploadError: "",
         cat
       });
@@ -629,6 +629,7 @@
             const statusLabel =
               it.uploadState === "uploading" ? `업로드 중 ${it.uploadProgress}%` :
               it.uploadState === "done" ? "업로드 완료" :
+              it.uploadState === "queued" ? "저장 시 업로드 예정" :
               it.uploadState === "error" ? `실패: ${esc(it.uploadError)}` :
               it.videoName ? "로컬만 선택됨" : "미첨부";
 
@@ -648,7 +649,7 @@
                     <button type="button" class="btn sm accent" data-pick="cam-photo:${cat}:${idx}">카메라 촬영</button>
                     <button type="button" class="btn sm" data-pick="gal-photo:${cat}:${idx}">갤러리 선택</button>
                   </div>
-                  ${it.photoDataUrl ? `<img class="thumb-img" src="${it.photoDataUrl}" alt="사진" /><button type="button" class="btn danger" style="width:100%;margin-top:6px;" data-del-photo="${cat}:${idx}">사진 삭제</button>` : ""}
+                  ${(it.photoDataUrl || it.photoCloudUrl) ? `<img class="thumb-img" src="${it.photoDataUrl || it.photoCloudUrl}" alt="사진" /><button type="button" class="btn danger" style="width:100%;margin-top:6px;" data-del-photo="${cat}:${idx}">사진 삭제</button>` : ""}
                 </div>
                 <div class="media-box">
                   <div class="media-label">동영상 (MP4)</div>
@@ -706,7 +707,7 @@
             const vUrl = it.videoCloudUrl || it.videoLocalUrl;
             return `
               <div class="rep-item">
-                <div class="rep-thumb">${it.photoDataUrl ? `<img src="${it.photoDataUrl}" alt="${esc(it.name)}" />` : `<span style="font-size:11px;color:var(--muted);">NO IMG</span>`}</div>
+                <div class="rep-thumb">${(it.photoDataUrl || it.photoCloudUrl) ? `<img src="${it.photoDataUrl || it.photoCloudUrl}" alt="${esc(it.name)}" />` : `<span style="font-size:11px;color:var(--muted);">NO IMG</span>`}</div>
                 <div class="rep-info">
                   <div class="rep-name">${esc(it.name || "Exercise")}</div>
                   <div class="rep-spec">${specs || "-"}</div>
@@ -719,51 +720,83 @@
       }
 
       function uploadVideoWithProgress(it, file) {
-        it.uploadState = "uploading";
-        it.uploadProgress = 15;
+        // 파일 선택 즉시 업로드하지 않고, 기록 저장 시 Private Storage로 업로드합니다.
+        it.uploadState = "queued";
+        it.uploadProgress = 0;
+        it.uploadError = "기록 저장 시 클라우드에 업로드됩니다.";
         renderInputs();
-        if (!CLOUD_CONFIG.enabled || !CLOUD_CONFIG.uploadEndpoint) {
-          it.uploadState = "error";
-          it.uploadProgress = 0;
-          it.uploadError = "클라우드 미연결";
-          renderInputs();
-          return;
-        }
-        const xhr = new XMLHttpRequest();
-        xhr.open("POST", CLOUD_CONFIG.uploadEndpoint);
-        xhr.upload.onprogress = (ev) => {
-          if (ev.lengthComputable) {
-            it.uploadProgress = Math.round((ev.loaded / ev.total) * 100);
-            renderInputs();
-          }
-        };
-        xhr.onload = () => {
-          try {
-            const res = JSON.parse(xhr.responseText || "{}");
-            if (xhr.status >= 200 && xhr.status < 300 && res.url) {
-              it.videoCloudUrl = res.url;
-              it.uploadProgress = 100;
-              it.uploadState = "done";
-              it.uploadError = "";
-            } else {
-              throw new Error(res.message || "업로드 응답 오류");
-            }
-          } catch (e) {
-            it.uploadState = "error";
-            it.uploadError = e.message;
-          }
-          renderInputs(); renderReport();
-        };
-        xhr.onerror = () => {
-          it.uploadState = "error";
-          it.uploadError = "네트워크 오류";
-          renderInputs();
-        };
-        const fd = new FormData();
-        fd.append("file", file);
-        xhr.send(fd);
       }
 
+      function safeFileName(name) {
+        return String(name || "file").normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "_").slice(-90) || "file";
+      }
+
+      async function uploadOneMedia(path, file, contentType) {
+        const { data, error } = await supabaseClient.storage.from("pt-media").upload(path, file, {
+          cacheControl: "3600", upsert: true, contentType: contentType || file.type || "application/octet-stream"
+        });
+        if (error) throw error;
+        return data.path;
+      }
+
+      async function uploadRecordMedia(sessionId) {
+        const categories = ["cardio", "strength", "stretching", "supplementary"];
+        let uploaded = 0;
+        for (const cat of categories) {
+          for (let i = 0; i < state[cat].length; i++) {
+            const it = state[cat][i];
+            const key = `${cat}:${i}`;
+            if (it.photoDataUrl && it.photoDataUrl.startsWith("data:")) {
+              const blob = await (await fetch(it.photoDataUrl)).blob();
+              const ext = (blob.type.split("/")[1] || "jpg").replace("jpeg", "jpg");
+              const path = `${currentUser.id}/${sessionId}/${cat}-${i}-photo-${Date.now()}.${safeFileName(ext)}`;
+              it.photoStoragePath = await uploadOneMedia(path, blob, blob.type || "image/jpeg");
+              const signedPhoto = await supabaseClient.storage.from("pt-media").createSignedUrl(it.photoStoragePath, 3600);
+              it.photoCloudUrl = signedPhoto.data?.signedUrl || "";
+              it.photoDataUrl = "";
+              uploaded++;
+            }
+            const videoFile = pendingFiles.get(key);
+            if (videoFile) {
+              const path = `${currentUser.id}/${sessionId}/${cat}-${i}-video-${Date.now()}-${safeFileName(videoFile.name)}`;
+              it.videoStoragePath = await uploadOneMedia(path, videoFile, videoFile.type || "video/mp4");
+              const signedVideo = await supabaseClient.storage.from("pt-media").createSignedUrl(it.videoStoragePath, 3600);
+              it.videoCloudUrl = signedVideo.data?.signedUrl || "";
+              it.videoLocalUrl = "";
+              it.uploadState = "done";
+              it.uploadProgress = 100;
+              it.uploadError = "";
+              pendingFiles.delete(key);
+              uploaded++;
+            }
+          }
+        }
+        if (uploaded) {
+          const { error } = await supabaseClient.from("pt_sessions").update({
+            workout_data: databaseWorkoutData(), updated_at: new Date().toISOString()
+          }).eq("id", sessionId).eq("owner_id", currentUser.id);
+          if (error) throw error;
+          renderInputs();
+          renderReport();
+        }
+        return uploaded;
+      }
+
+      async function attachSignedMediaUrls(saved) {
+        const categories = ["cardio", "strength", "stretching", "supplementary"];
+        for (const cat of categories) {
+          for (const it of (saved[cat] || [])) {
+            if (it.photoStoragePath) {
+              const { data, error } = await supabaseClient.storage.from("pt-media").createSignedUrl(it.photoStoragePath, 3600);
+              if (!error && data?.signedUrl) it.photoCloudUrl = data.signedUrl;
+            }
+            if (it.videoStoragePath) {
+              const { data, error } = await supabaseClient.storage.from("pt-media").createSignedUrl(it.videoStoragePath, 3600);
+              if (!error && data?.signedUrl) it.videoCloudUrl = data.signedUrl;
+            }
+          }
+        }
+      }
 
       function setDbStatus(message, isError) {
         const el = document.getElementById("dbStatus");
@@ -778,11 +811,18 @@
           name: it.name || "", minutes: it.minutes || "", intensity: it.intensity || "",
           weight: it.weight || "", reps: it.reps || "", sets: it.sets || "", note: it.note || ""
         }));
+        const withMedia = (items) => clean(items).map((item, i) => ({
+          ...item,
+          photoStoragePath: items[i].photoStoragePath || "",
+          photoName: items[i].photoName || "",
+          videoStoragePath: items[i].videoStoragePath || "",
+          videoName: items[i].videoName || ""
+        }));
         return {
-          cardio: clean(state.cardio),
-          strength: clean(state.strength),
-          stretching: clean(state.stretching),
-          supplementary: clean(state.supplementary)
+          cardio: withMedia(state.cardio),
+          strength: withMedia(state.strength),
+          stretching: withMedia(state.stretching),
+          supplementary: withMedia(state.supplementary)
         };
       }
 
@@ -859,9 +899,11 @@
           if (result.error) throw result.error;
           currentSessionId = result.data.id;
           currentClientId = clientId;
+          setDbStatus("운동 기록 저장 완료 · 사진/동영상을 업로드하고 있습니다...");
+          const mediaCount = await uploadRecordMedia(currentSessionId);
           saveDraft(true);
-          setDbStatus("저장 완료 · " + state.meta.member + " · " + state.meta.date + " · " + state.meta.session + "회차");
-          showBanner("ok", "PT 기록을 Supabase에 저장했습니다.");
+          setDbStatus(`저장 완료 · 미디어 ${mediaCount}개 업로드 · ${state.meta.member} · ${state.meta.date} · ${state.meta.session}회차`);
+          showBanner("ok", `PT 기록을 저장했습니다. 미디어 ${mediaCount}개 업로드 완료.`);
           await refreshSavedSessions();
         } catch (error) {
           console.error("Cloud save error:", error);
@@ -931,6 +973,7 @@
           if (clientError) throw clientError;
 
           const saved = row.workout_data || {};
+          await attachSignedMediaUrls(saved);
           state = {
             meta: {
               member: client.name || "", date: row.session_date || todayISO(),
@@ -1028,7 +1071,7 @@
             const [c, i] = e.target.dataset.delVid.split(":");
             const it = state[c][Number(i)];
             if (it.videoLocalUrl) URL.revokeObjectURL(it.videoLocalUrl);
-            it.videoLocalUrl = ""; it.videoCloudUrl = ""; it.videoName = ""; it.uploadState = "idle"; it.uploadProgress = 0;
+            it.videoLocalUrl = ""; it.videoCloudUrl = ""; it.videoStoragePath = ""; it.videoName = ""; it.uploadState = "idle"; it.uploadProgress = 0;
             renderInputs(); saveDraft(true);
           }
           if (e.target.dataset.retry) {
